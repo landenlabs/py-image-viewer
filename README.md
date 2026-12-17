@@ -51,6 +51,21 @@ playback for the animated ones. It shows images only and has no editing tools.
       rendering backend.
     </td>
   </tr>
+  <tr>
+    <th>Animated vector drawable</th>
+    <th></th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="screens/viewer-2.png" width="560" alt="Image Viewer playing an animated vector drawable">
+    </td>
+    <td valign="top">
+      An Android AnimatedVectorDrawable (<code>images/avd.xml</code>, 64×64 dp) playing at 858%
+      fit: rain drops fall from the cloud on a 1.60 s loop that repeats forever. The timeline
+      slider shows the position in the loop; because the animation repeats endlessly, the time
+      label counts total elapsed time against the 1.60 s loop length.
+    </td>
+  </tr>
 </table>
 
 ---
