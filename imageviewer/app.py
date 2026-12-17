@@ -72,6 +72,18 @@ def _file_manager_name() -> str:
 _DIALOG_WIDTH = 440
 _ANIM_MAX_W = _DIALOG_WIDTH - 32
 
+WEB_URL = "https://landenlabs.com"
+GITHUB_URL = "https://github.com/landenlabs/py-image-viewer"
+PRIVACY_URL = "https://landenlabs.github.io/py-image-viewer/privacy.html"
+LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
+
+
+def _link_label(url: str, text: str = "") -> QLabel:
+    lbl = QLabel('<a href="%s">%s</a>' % (url, text or url))
+    lbl.setTextFormat(Qt.TextFormat.RichText)
+    lbl.setOpenExternalLinks(True)
+    return lbl
+
 
 def _bold_label(text: str) -> QLabel:
     lbl = QLabel(text)
@@ -144,10 +156,11 @@ class AboutDialog(QDialog):
         if backend:
             form.addRow(_bold_label("Rendering:"), QLabel(backend))
         form.addRow(QLabel(""), QLabel("Created by LanDen Labs (2026)"))
-        link = QLabel('<a href="https://landenlabs.com">https://landenlabs.com</a>')
-        link.setOpenExternalLinks(True)
-        link.setTextFormat(Qt.TextFormat.RichText)
-        form.addRow(_bold_label("Web:"), link)
+        form.addRow(_bold_label("Copyright:"), QLabel("© 2026 LanDen Labs - Dennis Lang"))
+        form.addRow(_bold_label("License:"), _link_label(LICENSE_URL, "Apache License 2.0"))
+        form.addRow(_bold_label("Web:"), _link_label(WEB_URL))
+        form.addRow(_bold_label("GitHub:"), _link_label(GITHUB_URL))
+        form.addRow(_bold_label("Privacy:"), _link_label(PRIVACY_URL, "Privacy Policy"))
         root.addLayout(form)
 
         btn_row = QHBoxLayout()
@@ -587,7 +600,7 @@ class MainWindow(QMainWindow):
             self.go(self.files.index(path))
 
     def _on_sort_changed(self):
-        """New sort order (or folders shown / hidden) in the Files panel."""
+        """New sort order in the Files panel."""
         if not self.folder:
             return
         cur = self.current_path()

@@ -23,9 +23,9 @@ from PyQt6.QtCore import (
     QAbstractTableModel, QFileInfo, QItemSelection, QItemSelectionModel, QModelIndex,
     QObject, QRunnable, QSettings, QSize, Qt, QThreadPool, pyqtSignal,
 )
-from PyQt6.QtGui import QAction, QActionGroup, QIcon, QImage, QImageReader, QPixmap
+from PyQt6.QtGui import QAction, QActionGroup, QIcon, QImage, QImageReader, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QFileIconProvider, QHBoxLayout, QHeaderView, QLabel, QListView,
+    QAbstractItemView, QApplication, QFileIconProvider, QHBoxLayout, QHeaderView, QLabel, QListView,
     QMenu, QSlider, QStackedWidget, QStyle, QToolButton, QTreeView, QVBoxLayout, QWidget,
 )
 
@@ -106,22 +106,23 @@ class _ThumbJob(QRunnable):
 
 
 class _Entry:
-    __slots__ = ("path", "name", "is_dir", "size", "mtime", "mtime_ns", "type")
+    __slots__ = ("path", "name", "is_dir", "is_parent", "size", "mtime", "mtime_ns", "type")
 
-    def __init__(self, path: str, is_dir: bool):
+    def __init__(self, path: str, is_dir: bool, is_parent: bool = False):
         self.path = path
-        self.name = os.path.basename(path)
-        self.is_dir = is_dir
+        self.is_parent = is_parent
+        self.name = ".." if is_parent else (os.path.basename(path) or path)
+        self.is_dir = is_dir or is_parent
         try:
             st = os.stat(path)
             self.size, self.mtime, self.mtime_ns = st.st_size, st.st_mtime, st.st_mtime_ns
         except OSError:
             self.size, self.mtime, self.mtime_ns = 0, 0.0, 0
-        self.type = "Folder" if is_dir else type_name(path)
+        self.type = "Parent folder" if is_parent else "Folder" if self.is_dir else type_name(path)
 
 
 class FolderModel(QAbstractTableModel):
-    """Rows are sub-folders (first) then image files, in the order given."""
+    """Rows are ".." (parent), sub-folders, then image files, in the order given."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -130,6 +131,7 @@ class FolderModel(QAbstractTableModel):
         self._icons = QFileIconProvider()
         self._ext_icons: dict[str, QIcon] = {}
         self._dir_icon = self._icons.icon(QFileIconProvider.IconType.Folder)
+        self._up_icon = QApplication.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogToParent)
         self.icon_mode = False
         self.thumb_size = THUMB_DEFAULT
         self._thumbs: dict[str, tuple] = {}         # path -> (key, QIcon)
@@ -199,6 +201,8 @@ class FolderModel(QAbstractTableModel):
         elif role == Qt.ItemDataRole.TextAlignmentRole and col == COL_SIZE:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         elif role == Qt.ItemDataRole.ToolTipRole:
+            if e.is_parent:
+                return "Up to %s" % e.path
             if e.is_dir:
                 return e.name
             return "%s\n%s  ·  %s\n%s" % (
@@ -210,6 +214,8 @@ class FolderModel(QAbstractTableModel):
 
     # ---- icons / thumbnails --------------------------------------------------
     def _decoration(self, e: _Entry) -> QIcon:
+        if e.is_parent:
+            return self._up_icon
         if e.is_dir:
             return self._dir_icon
         if self.icon_mode:
@@ -286,7 +292,6 @@ class FileBrowser(QWidget):
         if self.sort_key not in SORT_KEYS:
             self.sort_key = "name"
         self.sort_ascending = settings.value("browser/sort_ascending", True, type=bool)
-        self.show_folders = settings.value("browser/show_folders", True, type=bool)
 
         self.model = FolderModel(self)
 
@@ -298,14 +303,14 @@ class FileBrowser(QWidget):
         SP = QStyle.StandardPixmap
         row = QHBoxLayout()
         row.setSpacing(2)
-        self.up_btn = self._tool_button(SP.SP_FileDialogToParent, "Parent folder")
+        self.up_btn = self._tool_button(SP.SP_FileDialogToParent, "Parent folder (Backspace)")
         self.up_btn.clicked.connect(self._go_up)
         row.addWidget(self.up_btn)
         self.path_label = ElidedLabel()
         row.addWidget(self.path_label, 1)
         lay.addLayout(row)
 
-        # Row 2: view mode buttons, sort menu, folders toggle, thumbnail size
+        # Row 2: view mode buttons, sort menu, thumbnail size
         row = QHBoxLayout()
         row.setSpacing(2)
         self._mode_buttons: dict[str, QToolButton] = {}
@@ -325,12 +330,6 @@ class FileBrowser(QWidget):
         self.sort_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.sort_btn.setMenu(self._build_sort_menu())
         row.addWidget(self.sort_btn)
-
-        self.folders_btn = self._tool_button(SP.SP_DirIcon, "Show sub-folders")
-        self.folders_btn.setCheckable(True)
-        self.folders_btn.setChecked(self.show_folders)
-        self.folders_btn.toggled.connect(self._set_show_folders)
-        row.addWidget(self.folders_btn)
 
         self.thumb_slider = QSlider(Qt.Orientation.Horizontal)
         self.thumb_slider.setRange(THUMB_MIN, THUMB_MAX)
@@ -387,6 +386,12 @@ class FileBrowser(QWidget):
         self.count_label = QLabel("")
         self.count_label.setStyleSheet("color: gray;")
         lay.addWidget(self.count_label)
+
+        # Backspace / Alt+Up: parent folder (while the panel has focus).
+        for keys in (QKeySequence(Qt.Key.Key_Backspace), QKeySequence("Alt+Up")):
+            sc = QShortcut(keys, self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(self._go_up)
 
         self.mode = ""
         mode = settings.value("browser/mode", MODE_LIST, type=str)
@@ -509,13 +514,8 @@ class FileBrowser(QWidget):
         return out
 
     # ---- content ---------------------------------------------------------
-    def _set_show_folders(self, on: bool):
-        self.show_folders = on
-        self.settings.setValue("browser/show_folders", on)
-        self.sortChanged.emit()        # main window re-sends the listing
-
     def _list_subfolders(self, folder: str) -> list[str]:
-        if not self.show_folders or not folder:
+        if not folder:
             return []
         try:
             names = [n for n in os.listdir(folder) if not n.startswith(".")]
@@ -531,8 +531,10 @@ class FileBrowser(QWidget):
         keep = set() if new_folder else set(self.selected_paths())
         self.folder = folder
         self.path_label.set_full_text(folder)
-        self.up_btn.setEnabled(bool(folder) and os.path.dirname(folder) != folder)
-        entries = [_Entry(d, True) for d in self._list_subfolders(folder)]
+        parent = self._parent_of(folder)
+        self.up_btn.setEnabled(bool(parent))
+        entries = [_Entry(parent, True, is_parent=True)] if parent else []
+        entries += [_Entry(d, True) for d in self._list_subfolders(folder)]
         entries += [_Entry(f, False) for f in files]
         self._syncing = True
         try:
@@ -553,8 +555,11 @@ class FileBrowser(QWidget):
                 view.scrollTo(self.model.index(cur_row, 0))
         finally:
             self._syncing = False
-        n = len(files)
-        self.count_label.setText("%d image%s" % (n, "" if n == 1 else "s"))
+        n, d = len(files), len(entries) - len(files) - (1 if parent else 0)
+        text = "%d image%s" % (n, "" if n == 1 else "s")
+        if d:
+            text = "%d folder%s, %s" % (d, "" if d == 1 else "s", text)
+        self.count_label.setText(text)
         self.selectionChanged.emit()
 
     def set_current(self, path: str | None):
@@ -620,11 +625,17 @@ class FileBrowser(QWidget):
         if e is not None and e.is_dir:
             self.folderActivated.emit(e.path)
 
+    @staticmethod
+    def _parent_of(folder: str) -> str:
+        if not folder:
+            return ""
+        parent = os.path.dirname(folder)
+        return parent if parent and parent != folder else ""
+
     def _go_up(self):
-        if self.folder:
-            parent = os.path.dirname(self.folder)
-            if parent and parent != self.folder:
-                self.folderActivated.emit(parent)
+        parent = self._parent_of(self.folder)
+        if parent:
+            self.folderActivated.emit(parent)
 
     def _context_menu(self, view: QAbstractItemView, pos):
         idx = view.indexAt(pos)

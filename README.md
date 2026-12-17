@@ -105,7 +105,9 @@ the same way Android does (group matrix order, stroke scaling, clip paths, trim 
   sub-folders. Click an image to view it; ⇧-click or ⌘/Ctrl-click selects several. Three views:
   **List** (names), **Details** (name, type, date modified, size; click a header to sort) and
   **Icons** (thumbnails, drawn in the background, with a size slider). The Sort menu sets the
-  order, which Next / Previous also follow. Double-click a folder, or use the Up button, to browse.
+  order, which Next / Previous also follow. Sub-folders are listed first, under a `..` entry for the
+  parent folder: double-click (or Enter) to open one, and Backspace, ⌥↑ / Alt+Up or the Up button to
+  go back up.
   Right-click for Rename, Duplicate, Move to Trash (every selected file), Show in Finder and Copy
   Path. Drag the panel's edge to resize it, close it to collapse it, or drag its title to float it.
 - **Properties panel** (right, View → Properties Panel, ⌘I / Ctrl+I). File name, folder, size,
@@ -229,6 +231,14 @@ The workflow calls the same scripts you can run locally:
 Both run `pip install -r requirements.txt pyinstaller` first; pass `--no-install` /
 `-NoInstall` to skip that. After changing `icon.png`, run `python3 make-icons.py` to regenerate
 `icon.ico` / `icon.icns`.
+
+---
+
+## Privacy
+
+Image Viewer collects no data and makes no network connections. See the
+[Privacy Policy](https://landenlabs.github.io/py-image-viewer/privacy.html)
+(source: [docs/privacy.html](docs/privacy.html)).
 
 ---
 
