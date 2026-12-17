@@ -23,13 +23,15 @@ from PyQt6.QtGui import (
     QAction, QActionGroup, QFont, QIcon, QImageReader, QKeySequence, QMovie,
 )
 from PyQt6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider,
     QStyle, QToolBar, QVBoxLayout, QWidget,
 )
 from PyQt6.QtCore import QFile
 
 from . import __version__, sources
+from .browser import FileBrowser
+from .props import PropertiesPanel
 from .canvas import BACKGROUNDS, FILTER_BICUBIC, FILTER_NAMES, configure_gl_surface, make_canvas
 from .resources import resource_path
 
@@ -204,7 +206,14 @@ _SHORTCUTS_HTML = """
 <table cellspacing="4">
 <tr><td><b>F2</b></td><td>Rename</td></tr>
 <tr><td><b>%s</b></td><td>Duplicate</td></tr>
-<tr><td><b>Delete</b> / <b>%s</b></td><td>Move to Trash</td></tr>
+<tr><td><b>Delete</b> / <b>%s</b></td><td>Move to Trash (all files selected in the Files panel)</td></tr>
+</table>
+<h3>Panels</h3>
+<table cellspacing="4">
+<tr><td><b>%s</b></td><td>Show / hide the Files panel (left)</td></tr>
+<tr><td><b>%s</b></td><td>Show / hide the Properties panel (right)</td></tr>
+<tr><td>⇧ / %s click</td><td>Select several files in the Files panel</td></tr>
+<tr><td>Double-click a folder</td><td>Open it</td></tr>
 </table>
 """
 
@@ -273,6 +282,7 @@ class MainWindow(QMainWindow):
         self._rescan_timer.setInterval(300)
         self._rescan_timer.timeout.connect(self._rescan)
 
+        self._build_docks()
         self._build_actions()
         self._build_menus()
         self._build_toolbars()
@@ -282,6 +292,27 @@ class MainWindow(QMainWindow):
         self._update_status()
 
     # ---- UI construction -------------------------------------------------
+    def _build_docks(self):
+        self.setDockOptions(QMainWindow.DockOption.AnimatedDocks | QMainWindow.DockOption.AllowNestedDocks)
+        self.browser = FileBrowser(self.settings, self)
+        self.browser.fileSelected.connect(self._on_browser_file)
+        self.browser.folderActivated.connect(self.open_path)
+        self.browser.sortChanged.connect(self._on_sort_changed)
+        self.browser.selectionChanged.connect(self._update_actions)
+        self.browser_dock = QDockWidget("Files", self)
+        self.browser_dock.setObjectName("files_dock")
+        self.browser_dock.setWidget(self.browser)
+        self.browser_dock.setMinimumWidth(150)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.browser_dock)
+
+        self.props = PropertiesPanel(self.settings, self)
+        self.props.message.connect(lambda m: self.statusBar().showMessage(m, 3000))
+        self.props_dock = QDockWidget("Properties", self)
+        self.props_dock.setObjectName("props_dock")
+        self.props_dock.setWidget(self.props)
+        self.props_dock.setMinimumWidth(180)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.props_dock)
+
     def _act(self, text, slot, shortcuts=(), checkable=False, icon=None, tip=None) -> QAction:
         a = QAction(text, self)
         if icon is not None:
@@ -304,7 +335,8 @@ class MainWindow(QMainWindow):
         self.a_rename = self._act("&Rename…", self.rename_file, ["F2"])
         self.a_dup = self._act("D&uplicate", self.duplicate_file, ["Ctrl+D"])
         trash = "Recycle Bin" if sys.platform == "win32" else "Trash"
-        self.a_delete = self._act("Move to %s…" % trash, self.delete_file,
+        self._delete_text = "Move to %s…" % trash
+        self.a_delete = self._act(self._delete_text, self.delete_file,
                                   [QKeySequence.StandardKey.Delete, "Ctrl+Backspace"])
         self.a_reveal = self._act("Show in %s" % _file_manager_name(), self.reveal_file, ["Ctrl+Shift+R"])
         self.a_copy_path = self._act("Copy &Path", self.copy_path, ["Ctrl+Shift+C"])
@@ -328,6 +360,14 @@ class MainWindow(QMainWindow):
                                   tip="Actual size, 100% (1)")
         self.a_full = self._act("&Full Screen", self.toggle_full_screen,
                                 [QKeySequence.StandardKey.FullScreen, "F11"], checkable=True)
+        self.a_files_panel = self.browser_dock.toggleViewAction()
+        self.a_files_panel.setText("&Files Panel")
+        self.a_files_panel.setShortcut(QKeySequence("Ctrl+Alt+1"))
+        self.addAction(self.a_files_panel)
+        self.a_props_panel = self.props_dock.toggleViewAction()
+        self.a_props_panel.setText("&Properties Panel")
+        self.a_props_panel.setShortcuts([QKeySequence("Ctrl+I"), QKeySequence("Ctrl+Alt+2")])
+        self.addAction(self.a_props_panel)
 
         self.a_play = self._act("&Play", self.toggle_play, ["Space"], icon=SP.SP_MediaPlay,
                                 tip="Play / pause (Space)")
@@ -352,7 +392,8 @@ class MainWindow(QMainWindow):
             m.addSeparator() if a is None else m.addAction(a)
 
         m = mb.addMenu("&View")
-        for a in (self.a_zoom_in, self.a_zoom_out, self.a_fit, self.a_actual, None):
+        for a in (self.a_files_panel, self.a_props_panel, None,
+                  self.a_zoom_in, self.a_zoom_out, self.a_fit, self.a_actual, None):
             m.addSeparator() if a is None else m.addAction(a)
         im = m.addMenu("&Interpolation")
         self._filter_group = QActionGroup(self)
@@ -387,6 +428,9 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Help")
         m.addAction(self.a_keys)
         m.addAction(self.a_about)
+
+        self.browser.set_context_actions([self.a_rename, self.a_dup, self.a_delete, None,
+                                          self.a_reveal, self.a_copy_path])
 
     def _build_toolbars(self):
         tb = QToolBar("Main", self)
@@ -467,9 +511,16 @@ class MainWindow(QMainWindow):
         self.a_autoplay.setChecked(self.settings.value("autoplay", True, type=bool))
         self.set_filter(self.settings.value("filter", FILTER_BICUBIC, type=int))
         self.set_background(self.settings.value("background", "checker", type=str))
+        state = self.settings.value("window_state")
+        if state is None or not self.restoreState(state):
+            # First run: docks only take a width once the window is laid out.
+            QTimer.singleShot(0, lambda: self.resizeDocks(
+                [self.browser_dock, self.props_dock], [270, 270], Qt.Orientation.Horizontal))
 
     def closeEvent(self, ev):
         self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("window_state", self.saveState())
+        self.browser.shutdown()
         super().closeEvent(ev)
 
     # ---- settings-backed view options -----------------------------------
@@ -519,16 +570,32 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, "Not found:\n%s" % path)
             return
         self._set_folder(folder)
-        self.files = sources.list_images(folder)
-        if current and current not in self.files:
-            self.files.append(current)       # e.g. an .xml we didn't sniff as a drawable
-            self.files.sort(key=lambda p: os.path.basename(p).lower())
+        files = sources.list_images(folder)
+        if current and current not in files:
+            files.append(current)            # e.g. an .xml we didn't sniff as a drawable
+        self.files = self.browser.sort_files(files)
         self.settings.setValue("last_dir", folder)
+        self.browser.set_listing(folder, self.files, current or (self.files[0] if self.files else None))
         if not self.files:
             self.index = -1
             self._show(None, "No supported images in\n%s" % folder)
             return
         self.go(self.files.index(current) if current else 0)
+
+    def _on_browser_file(self, path: str):
+        if path in self.files:
+            self.go(self.files.index(path))
+
+    def _on_sort_changed(self):
+        """New sort order (or folders shown / hidden) in the Files panel."""
+        if not self.folder:
+            return
+        cur = self.current_path()
+        self.files = self.browser.sort_files(self.files)
+        if cur is not None:
+            self.index = self.files.index(cur)
+        self.browser.set_listing(self.folder, self.files, cur)
+        self._update_actions()
 
     def _set_folder(self, folder: str):
         if self._watcher.directories():
@@ -542,6 +609,7 @@ class MainWindow(QMainWindow):
         i = max(0, min(len(self.files) - 1, i))
         self.index = i
         path = self.files[i]
+        self.browser.set_current(path)
         try:
             src = self._load(path)
             self._show(src)
@@ -570,6 +638,7 @@ class MainWindow(QMainWindow):
         self.pause()
         self.t_ms = 0.0
         self.canvas.set_source(src, message)
+        self.props.set_image(self.current_path(), src)
         if src is not None and src.warnings:
             self.statusBar().showMessage("; ".join(src.warnings), 8000)
         if src is not None and src.animated and self.a_autoplay.isChecked():
@@ -589,7 +658,8 @@ class MainWindow(QMainWindow):
             return
         keep = select or self.current_path()
         old_index = self.index
-        self.files = sources.list_images(self.folder)
+        self.files = self.browser.sort_files(sources.list_images(self.folder))
+        self.browser.set_listing(self.folder, self.files, keep if keep in self.files else None)
         if keep in self.files:
             self.index = self.files.index(keep)
             if select:
@@ -661,38 +731,74 @@ class MainWindow(QMainWindow):
         self._rescan()
         self.statusBar().showMessage("Duplicated to %s" % os.path.basename(dest), 4000)
 
+    def selected_paths(self) -> list[str]:
+        """Files the File actions apply to: the Files panel selection when it's
+        showing one, else the current image."""
+        if self.browser_dock.isVisible():
+            sel = [p for p in self.browser.selected_paths() if p in self.files]
+            if sel:
+                return sel
+        cur = self.current_path()
+        return [cur] if cur else []
+
     def delete_file(self):
-        path = self.current_path()
-        if not path:
+        paths = self.selected_paths()
+        if not paths:
             return
-        name = os.path.basename(path)
         trash = "Recycle Bin" if sys.platform == "win32" else "Trash"
-        if QMessageBox.question(self, "Delete", "Move “%s” to the %s?" % (name, trash)) \
-                != QMessageBox.StandardButton.Yes:
+        if len(paths) == 1:
+            question = "Move “%s” to the %s?" % (os.path.basename(paths[0]), trash)
+        else:
+            names = "\n".join("  " + os.path.basename(p) for p in paths[:12])
+            if len(paths) > 12:
+                names += "\n  … and %d more" % (len(paths) - 12)
+            question = "Move these %d files to the %s?\n\n%s" % (len(paths), trash, names)
+        if QMessageBox.question(self, "Delete", question) != QMessageBox.StandardButton.Yes:
             return
         self.pause()
-        result = QFile.moveToTrash(path)
-        ok = result[0] if isinstance(result, tuple) else bool(result)
-        if not ok:
+        cur = self.current_path()
+        first = min(self.files.index(p) for p in paths)
+        trashed, removed, failed = [], [], []
+        for path in paths:
+            result = QFile.moveToTrash(path)
+            ok = result[0] if isinstance(result, tuple) else bool(result)
+            (trashed if ok else failed).append(path)
+        if failed:
+            names = ", ".join("“%s”" % os.path.basename(p) for p in failed[:5])
+            if len(failed) > 5:
+                names += " and %d more" % (len(failed) - 5)
             if QMessageBox.warning(
-                    self, "Delete", "Can't move “%s” to the %s.\nDelete it permanently?" % (name, trash),
+                    self, "Delete", "Can't move %s to the %s.\nDelete permanently?" % (names, trash),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
-                return
-            try:
-                os.remove(path)
-            except OSError as e:
-                QMessageBox.warning(self, "Delete", "Can't delete “%s”:\n%s" % (name, e))
-                return
-        self._forget(path)
-        # The file at the same position (the next one) becomes current.
-        self.files.remove(path)
-        if self.files:
-            self.go(min(self.index, len(self.files) - 1))
+                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+                for path in failed:
+                    try:
+                        os.remove(path)
+                        removed.append(path)
+                    except OSError as e:
+                        QMessageBox.warning(self, "Delete", "Can't delete “%s”:\n%s" % (os.path.basename(path), e))
+                        break
+        gone = trashed + removed
+        if not gone:
+            return
+        for path in gone:
+            self._forget(path)
+            self.files.remove(path)
+        self.browser.set_listing(self.folder, self.files, None)
+        if cur in self.files:
+            self.index = self.files.index(cur)
+            self.browser.set_current(cur)
+            self._update_actions()
+        elif self.files:
+            # The file now at the position of the first deleted one becomes current.
+            self.index = -1
+            self.go(min(first, len(self.files) - 1))
         else:
             self.index = -1
             self._show(None, "No supported images in\n%s" % self.folder)
-        self.statusBar().showMessage("Moved %s to the %s" % (name, trash) if ok else "Deleted %s" % name, 4000)
+        what = os.path.basename(gone[0]) if len(gone) == 1 else "%d files" % len(gone)
+        self.statusBar().showMessage(
+            ("Moved %s to the %s" % (what, trash)) if trashed and not removed else "Deleted %s" % what, 4000)
 
     def reveal_file(self):
         path = self.current_path()
@@ -816,8 +922,12 @@ class MainWindow(QMainWindow):
     def _update_actions(self):
         has = self.current_path() is not None
         n = len(self.files)
-        for a in (self.a_rename, self.a_dup, self.a_delete, self.a_reveal, self.a_copy_path):
+        for a in (self.a_rename, self.a_dup, self.a_reveal, self.a_copy_path):
             a.setEnabled(has)
+        n_sel = len(self.selected_paths())
+        self.a_delete.setEnabled(n_sel > 0)
+        self.a_delete.setText(self._delete_text.replace("Move to", "Move %d Files to" % n_sel)
+                              if n_sel > 1 else self._delete_text)
         self.a_prev.setEnabled(self.index > 0)
         self.a_next.setEnabled(0 <= self.index < n - 1)
         self.a_first.setEnabled(self.index > 0)
@@ -856,7 +966,10 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle("%s Keyboard Shortcuts" % APP_NAME)
         box.setTextFormat(Qt.TextFormat.RichText)
-        box.setText(_SHORTCUTS_HTML % (full, dup, bksp))
+        files_key = "⌥⌘1" if mac else "Ctrl+Alt+1"
+        props_key = "⌘I" if mac else "Ctrl+I"
+        multi = "⌘" if mac else "Ctrl"
+        box.setText(_SHORTCUTS_HTML % (full, dup, bksp, files_key, props_key, multi))
         box.exec()
 
 
@@ -880,6 +993,25 @@ class ViewerApp(QApplication):
         return super().event(ev)
 
 
+def _path_problem(path: str) -> str | None:
+    """A readable reason ``path`` can't be opened, or None if it's fine."""
+    if not os.path.exists(path):
+        parent = os.path.dirname(path)
+        if parent and not os.path.isdir(parent):
+            return "no such folder (%s)" % parent
+        return "no such file or folder"
+    if os.path.isdir(path):
+        if not os.access(path, os.R_OK | os.X_OK):
+            return "permission denied (can't list this folder)"
+    elif not os.path.isfile(path):
+        return "not a regular file or folder"
+    elif not os.access(path, os.R_OK):
+        return "permission denied (can't read this file)"
+    elif not sources.is_supported(path):
+        return "not a supported image type (%s)" % (os.path.splitext(path)[1] or "no extension")
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="image-viewer",
@@ -894,9 +1026,13 @@ def main(argv=None):
 
     path = None
     if args.path:
-        path = os.path.abspath(os.path.expanduser(args.path))
-        if not os.path.exists(path):
-            ap.error("no such file or folder: %s" % args.path)
+        # Relative paths are taken from the current directory; ~ and ~user
+        # are expanded here too, for when the shell didn't (e.g. quoted).
+        path = os.path.abspath(os.path.expandvars(os.path.expanduser(args.path)))
+        problem = _path_problem(path)
+        if problem:
+            print("image-viewer: %s: %s" % (args.path, problem), file=sys.stderr)
+            return 2
 
     use_gl = not args.no_gl and not os.environ.get("IMAGEVIEWER_NO_GL")
     if use_gl:
