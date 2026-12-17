@@ -27,13 +27,31 @@ playback for the animated ones. It shows images only and has no editing tools.
 
 ## Screenshots
 
-**Main window** showing an animated vector drawable (`images/avd.xml`) with the animation toolbar.
-
-<img src="screens/viewer.png" width="800" alt="Image Viewer main window">
-
-**About dialog**
-
-<img src="screens/about.png" width="276" alt="Image Viewer About dialog">
+<table border="0">
+  <tr>
+    <th>Main window</th>
+    <th>About dialog</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="screens/viewer-1.png" width="560" alt="Image Viewer main window">
+    </td>
+    <td valign="top">
+      <img src="screens/about.png" width="260" alt="Image Viewer About dialog">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      An Android vector drawable (<code>images/vd.xml</code>, 108×108 dp) zoomed to fit at 508%
+      over the checkerboard background, with the navigation and animation toolbars above and
+      the file info in the status bar.
+    </td>
+    <td valign="top">
+      Help → About, with the LanDen Labs animation, version, build date and the active
+      rendering backend.
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -53,6 +71,8 @@ Folders list only the supported files. An `.xml` file is listed only if its root
 `<vector>` or `<animated-vector>`, so layouts and manifests don't show up. The vector-drawable
 renderer comes from [EditMotion](../../projects-android/_all/all-EditMotion/py-editor) and draws
 the same way Android does (group matrix order, stroke scaling, clip paths, trim paths).
+
+---
 
 ## Features
 
@@ -79,6 +99,8 @@ the same way Android does (group matrix order, stroke scaling, clip paths, trim 
   full-screen mode. The status bar shows the format, size, frame count and duration, plus the
   pixel color (`#AARRGGBB`) or vector viewport coordinates under the cursor.
 
+---
+
 ## Rendering (OpenGL)
 
 The image canvas is a `QOpenGLWidget` (the approach comes from `tile-viewer`). Images are drawn
@@ -96,6 +118,8 @@ by our own GLSL shader, [`imageviewer/shaders/image.frag`](imageviewer/shaders/i
 Without OpenGL 4.1, or if the shader fails to build, the viewer falls back to QPainter. You can
 force that with `--no-gl` or `IMAGEVIEWER_NO_GL=1`. Help → About shows which backend is active.
 
+---
+
 ## Run
 
 ```
@@ -112,6 +136,8 @@ A file opens with the rest of its folder, so Next and Previous work. A folder op
 image. A path that doesn't exist prints an error and exits with status 2. On macOS the app also
 accepts files sent by Finder "Open With" or dropped on its Dock icon.
 
+---
+
 ## Layout
 
 | Path | What it is |
@@ -125,6 +151,8 @@ accepts files sent by Finder "Open With" or dropped on its Dock icon.
 | `imageviewer/vector/` | Android VectorDrawable / AVD parser, animation evaluator and renderer (from EditMotion) |
 | `images/` | Sample images, one per supported type |
 
+---
+
 ## Build and release
 
 `./set-version.bash -version X.Y.Z -message "..."` updates `VERSION`,
@@ -133,6 +161,10 @@ accepts files sent by Finder "Open With" or dropped on its Dock icon.
 PyInstaller and publishes them as a GitHub Release. After changing `icon.png`, run
 `python3 make-icons.py` to regenerate `icon.ico` / `icon.icns`.
 
+---
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+Apache 2.0 © [LanDen Labs](https://github.com/landenlabs) 2026 — Dennis Lang, <https://landenlabs.com>
