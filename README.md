@@ -1,0 +1,138 @@
+<table border="0">
+  <tr>
+    <td>
+      <!-- VERSION -->v6.12.16<br>
+      <!-- DATE -->16-Dec-2026<br>
+      macOS &nbsp;|&nbsp; Windows &nbsp;|&nbsp; Linux<br>
+      <a href="https://landenlabs.com">Home</a>
+    </td>
+    <td>
+      <a href="https://landenlabs.com">
+        <img src="screens/landenlabs_400.webp" width="300" alt="LanDen Labs">
+      </a>
+    </td>
+  </tr>
+</table>
+
+<img src="icon.png" width="72" align="left" alt="Image Viewer icon">
+
+# Image Viewer
+
+A Python + Qt (PyQt6) image viewer for raster images, SVG, and Android vector drawables, with
+playback for the animated ones. It shows images only and has no editing tools.
+
+**By [LanDen Labs](https://github.com/landenlabs) (2026)**
+
+---
+
+## Screenshots
+
+**Main window** showing an animated vector drawable (`images/avd.xml`) with the animation toolbar.
+
+<img src="screens/viewer.png" width="800" alt="Image Viewer main window">
+
+**About dialog**
+
+<img src="screens/about.png" width="276" alt="Image Viewer About dialog">
+
+---
+
+## Formats
+
+| Type | Extensions | Animation |
+|---|---|---|
+| JPEG | `.jpg` `.jpeg` (EXIF orientation applied) | |
+| PNG, BMP | `.png` `.bmp` | |
+| GIF | `.gif` | ✓ per-frame delays |
+| WebP | `.webp` | ✓ per-frame delays |
+| SVG | `.svg` `.svgz` | ✓ SMIL `animateTransform`, `animateColor`, `animateMotion` (Qt SVG limits apply; plain `<animate>` is not drawn) |
+| Android VectorDrawable | `.vd`, or `.xml` with a `<vector>` root | |
+| Android AnimatedVectorDrawable | `.avd`, or `.xml` with an `<animated-vector>` root | ✓ `objectAnimator`, `set`, keyframes, path morphing, trim paths, interpolators, repeat / reverse |
+
+Folders list only the supported files. An `.xml` file is listed only if its root element is
+`<vector>` or `<animated-vector>`, so layouts and manifests don't show up. The vector-drawable
+renderer comes from [EditMotion](../../projects-android/_all/all-EditMotion/py-editor) and draws
+the same way Android does (group matrix order, stroke scaling, clip paths, trim paths).
+
+## Features
+
+- **Navigation.** Open a file (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window.
+  Use ← → / Page Up / Page Down to step through the images in the folder, and Home / End for the
+  first and last. The list follows files that are added, removed or renamed in the folder.
+- **Zoom and pan.** Mouse wheel or pinch zooms at the cursor. `+` / `−` zoom in and out, `0` / `F`
+  zooms to fit, and `1` shows actual size. Drag or scroll with the trackpad to pan, and
+  double-click to switch between fit and 100%. Zoom to fit stays on as you move to other images.
+  Vector images are redrawn at screen resolution, so they stay sharp at any zoom.
+- **Animation.** GIF, WebP, animated SVG and AVD files play automatically (turn this off in the
+  Animation menu). Space plays or pauses, `,` / `.` step one frame, and `R` rewinds. The timeline
+  slider scrubs, and you can set the speed from 0.25× to 4× and turn looping on or off.
+- **File actions** (File menu):
+  - **Rename** (F2). The name is selected without the extension. Existing names are rejected, and
+    a case-only rename works on case-insensitive disks.
+  - **Duplicate** (Ctrl+D). Copies to `name copy.ext`, then `name copy 2.ext`, and so on.
+  - **Move to Trash** (Delete or Ctrl+Backspace, which is ⌘⌫ on a Mac). Asks first. On Windows the
+    file goes to the Recycle Bin. If the Trash isn't available, it asks before deleting the file
+    permanently.
+  - **Show in Finder / Explorer** and **Copy Path**.
+- **View options.** Interpolation can be Nearest (pixelated), Bilinear (mipmapped when shrinking)
+  or Bicubic. The background can be checkerboard, dark, light, black or white. There is also a
+  full-screen mode. The status bar shows the format, size, frame count and duration, plus the
+  pixel color (`#AARRGGBB`) or vector viewport coordinates under the cursor.
+
+## Rendering (OpenGL)
+
+The image canvas is a `QOpenGLWidget` (the approach comes from `tile-viewer`). Images are drawn
+by our own GLSL shader, [`imageviewer/shaders/image.frag`](imageviewer/shaders/image.frag):
+
+- Raster frames are uploaded to the GPU once per frame change, so zooming and panning only move
+  the quad.
+- The fragment shader does the interpolation (nearest, hardware bilinear or trilinear, or a
+  16-tap Catmull-Rom bicubic) and color adjustments. The brightness, contrast, saturation and
+  gamma uniforms are already wired up at identity values. This is where future smoothing,
+  interpolation or color work goes, and it only needs new uniforms and UI.
+- Vector images are rasterized on the CPU at device resolution for just the visible area, then
+  drawn 1:1.
+
+Without OpenGL 4.1, or if the shader fails to build, the viewer falls back to QPainter. You can
+force that with `--no-gl` or `IMAGEVIEWER_NO_GL=1`. Help → About shows which backend is active.
+
+## Run
+
+```
+pip3 install -r requirements.txt
+python3 image-viewer.py                  # empty window
+python3 image-viewer.py images           # a folder
+python3 image-viewer.py images/avd.xml   # a file (and its folder)
+python3 -m imageviewer images            # same, as a package
+python3 image-viewer.py --no-gl ~/Pictures   # QPainter instead of OpenGL
+python3 image-viewer.py --help | --version
+```
+
+A file opens with the rest of its folder, so Next and Previous work. A folder opens at its first
+image. A path that doesn't exist prints an error and exits with status 2. On macOS the app also
+accepts files sent by Finder "Open With" or dropped on its Dock icon.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `image-viewer.py` | Entry point (PyInstaller target) |
+| `imageviewer/__init__.py` | `__version__` (updated by `set-version.bash`) |
+| `imageviewer/app.py` | Main window, navigation, playback, file actions, About dialog |
+| `imageviewer/canvas.py` | Zoom/pan canvas: OpenGL shader path + QPainter fallback |
+| `imageviewer/sources.py` | Loaders: raster (all frames + delays), SVG, Android vector |
+| `imageviewer/shaders/` | GLSL vertex / fragment shaders |
+| `imageviewer/vector/` | Android VectorDrawable / AVD parser, animation evaluator and renderer (from EditMotion) |
+| `images/` | Sample images, one per supported type |
+
+## Build and release
+
+`./set-version.bash -version X.Y.Z -message "..."` updates `VERSION`,
+`imageviewer/__init__.py` and the README markers, then commits, tags and pushes. A `v*` tag runs
+`.github/workflows/build.yml`, which builds a macOS `.app` (zipped) and a Windows `.exe` with
+PyInstaller and publishes them as a GitHub Release. After changing `icon.png`, run
+`python3 make-icons.py` to regenerate `icon.ico` / `icon.icns`.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

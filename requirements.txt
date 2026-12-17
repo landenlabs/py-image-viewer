@@ -1,0 +1,2 @@
+# Runtime dependencies for image-viewer.py
+PyQt6>=6.7
