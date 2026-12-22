@@ -45,6 +45,7 @@ PathRole = Qt.ItemDataRole.UserRole + 1
 _TYPE_NAMES = {
     ".jpg": "JPEG image", ".jpeg": "JPEG image", ".png": "PNG image", ".gif": "GIF image",
     ".webp": "WebP image", ".bmp": "BMP image", ".svg": "SVG image", ".svgz": "SVG image (gzip)",
+    ".ico": "Windows icon", ".icns": "macOS icon",
     ".vd": "Vector drawable", ".avd": "Animated vector", ".xml": "Android drawable",
 }
 
@@ -73,11 +74,14 @@ def make_thumbnail(path: str, size: int) -> QImage:
     if ext in sources.RASTER_EXTS:
         reader = QImageReader(path)
         reader.setAutoTransform(True)
-        native = reader.size()
-        if native.isValid() and (native.width() > size or native.height() > size):
-            # Decoding straight to the small size is much faster for JPEG.
-            reader.setScaledSize(native.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio))
-        img = reader.read()
+        if sources.is_icon(reader):
+            img, _sizes = sources.read_icon(reader)
+        else:
+            native = reader.size()
+            if native.isValid() and (native.width() > size or native.height() > size):
+                # Decoding straight to the small size is much faster for JPEG.
+                reader.setScaledSize(native.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio))
+            img = reader.read()
         if not img.isNull() and (img.width() > size or img.height() > size):
             img = img.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
                              Qt.TransformationMode.SmoothTransformation)

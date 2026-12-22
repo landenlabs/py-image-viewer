@@ -78,6 +78,8 @@ playback for the animated ones. It shows images only and has no editing tools.
 | PNG, BMP | `.png` `.bmp` | |
 | GIF | `.gif` | ✓ per-frame delays |
 | WebP | `.webp` | ✓ per-frame delays |
+| Windows icon | `.ico` (shows the largest embedded size) | |
+| macOS icon | `.icns` (shows the largest embedded size) | |
 | SVG | `.svg` `.svgz` | ✓ SMIL `animateTransform`, `animateColor`, `animateMotion` (Qt SVG limits apply; plain `<animate>` is not drawn) |
 | Android VectorDrawable | `.vd`, or `.xml` with a `<vector>` root | |
 | Android AnimatedVectorDrawable | `.avd`, or `.xml` with an `<animated-vector>` root | ✓ `objectAnimator`, `set`, keyframes, path morphing, trim paths, interpolators, repeat / reverse |
@@ -181,7 +183,7 @@ accepts files sent by Finder "Open With" or dropped on its Dock icon.
 | `imageviewer/browser.py` | Files panel: list / details / icon views, background thumbnails, sort order |
 | `imageviewer/props.py` | Properties panel: file + image properties, palette extraction and swatches |
 | `imageviewer/canvas.py` | Zoom/pan canvas: OpenGL shader path + QPainter fallback |
-| `imageviewer/sources.py` | Loaders: raster (all frames + delays), SVG, Android vector |
+| `imageviewer/sources.py` | Loaders: raster (all frames + delays), icons (largest size), SVG, Android vector |
 | `imageviewer/shaders/` | GLSL vertex / fragment shaders |
 | `imageviewer/vector/` | Android VectorDrawable / AVD parser, animation evaluator and renderer (from EditMotion) |
 | `images/` | Sample images, one per supported type |
