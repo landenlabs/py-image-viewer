@@ -108,7 +108,7 @@ the same way Android does (group matrix order, stroke scaling, clip paths, trim 
   order, which Next / Previous also follow. Sub-folders are listed first, under a `..` entry for the
   parent folder: double-click (or Enter) to open one, and Backspace, ⌥↑ / Alt+Up or the Up button to
   go back up.
-  Right-click for Rename, Duplicate, Move to Trash (every selected file), Show in Finder and Copy
+  Right-click for Open With, Rename, Duplicate, Move to Trash (every selected file), Show in Finder and Copy
   Path. Drag the panel's edge to resize it, close it to collapse it, or drag its title to float it.
 - **Properties panel** (right, View → Properties Panel, ⌘I / Ctrl+I). File name, folder, size,
   dates and permissions; image kind, dimensions, aspect, pixel format, bit depth, alpha, color
@@ -118,7 +118,16 @@ the same way Android does (group matrix order, stroke scaling, clip paths, trim 
   vector files, otherwise 8–64 dominant colors estimated from the pixels (the clustering approach
   from py-color-picker). Hover a swatch for its hex, RGB and share; click to copy it, or Copy to
   copy them all.
+- **Print** (File → Print, Ctrl+P / ⌘P, or the toolbar button). Prints the image being viewed (for
+  an animation, the frame on screen). Choose the paper, portrait / landscape / automatic
+  orientation, fit to page, fill page or a custom scale (100% = actual size), margins, and
+  centering, with a live preview. **Print…** then opens the system print dialog for the printer,
+  copies and other printer options.
 - **File actions** (File menu):
+  - **Open With** (also on the Files panel's right-click menu). Opens the selected files in another
+    program, such as a paint program. macOS lists the applications for that file type, plus Other…
+    to pick any application; Windows shows its own "open with" dialog (one file at a time); Linux
+    lets you pick a program and remembers it. Edits saved there show when you return to the viewer.
   - **Rename** (F2). The name is selected without the extension. Existing names are rejected, and
     a case-only rename works on case-insensitive disks.
   - **Duplicate** (Ctrl+D). Copies to `name copy.ext`, then `name copy 2.ext`, and so on.
@@ -179,6 +188,8 @@ accepts files sent by Finder "Open With" or dropped on its Dock icon.
 | `imageviewer/__init__.py` | `__version__` (updated by `set-version.bash`) |
 | `imageviewer/app.py` | Main window, navigation, playback, file actions, About dialog |
 | `imageviewer/browser.py` | Files panel: list / details / icon views, background thumbnails, sort order |
+| `imageviewer/printing.py` | Print options dialog with preview, page layout |
+| `imageviewer/openwith.py` | Open With menu: finds and launches other programs |
 | `imageviewer/props.py` | Properties panel: file + image properties, palette extraction and swatches |
 | `imageviewer/canvas.py` | Zoom/pan canvas: OpenGL shader path + QPainter fallback |
 | `imageviewer/sources.py` | Loaders: raster (all frames + delays), SVG, Android vector |

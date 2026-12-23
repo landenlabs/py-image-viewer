@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LanDen Labs "LD" mark inside a gear (DevPages). Generated; keep within the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M49.37,24.76 L50.72,21.16 L57.28,21.16 L58.63,24.76 L64.61,26.37 L67.58,23.92 L73.26,27.2 L72.63,31 L77,35.37 L80.8,34.74 L84.08,40.42 L81.63,43.39 L83.24,49.37 L86.84,50.72 L86.84,57.28 L83.24,58.63 L81.63,64.61 L84.08,67.58 L80.8,73.26 L77,72.63 L72.63,77 L73.26,80.8 L67.58,84.08 L64.61,81.63 L58.63,83.24 L57.28,86.84 L50.72,86.84 L49.37,83.24 L43.39,81.63 L40.42,84.08 L34.74,80.8 L35.37,77 L31,72.63 L27.2,73.26 L23.92,67.58 L26.37,64.61 L24.76,58.63 L21.16,57.28 L21.16,50.72 L24.76,49.37 L26.37,43.39 L23.92,40.42 L27.2,34.74 L31,35.37 L35.37,31 L34.74,27.2 L40.42,23.92 L43.39,26.37Z M54,27.4 A26.6,26.6 0 1,1 54,80.6 A26.6,26.6 0 1,1 54,27.4Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M 40.86,41.04 H 45.86 V 62.2 H 50.12 C 54,62.2 55.75,60.51 55.75,56.5 V 41.04 H 60.76 V 57.76 C 60.76,64.01 57,66.96 51.25,66.96 H 40.86Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M 62.26,62.2 H 71.52 V 66.96 H 57.25 C 60.01,66.27 61.76,64.64 62.26,62.2Z" />
+</vector>

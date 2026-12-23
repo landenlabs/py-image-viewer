@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import (
-    QElapsedTimer, QFileSystemWatcher, QSettings, QSize, Qt, QTimer,
+    QElapsedTimer, QEvent, QFileSystemWatcher, QSettings, QSize, Qt, QTimer,
 )
 from PyQt6.QtGui import (
     QAction, QActionGroup, QFont, QIcon, QImageReader, QKeySequence, QMovie,
@@ -31,6 +31,8 @@ from PyQt6.QtCore import QFile
 
 from . import __version__, sources
 from .browser import FileBrowser
+from .openwith import OpenWithMenu
+from .printing import PrintImageDialog
 from .props import PropertiesPanel
 from .canvas import BACKGROUNDS, FILTER_BICUBIC, FILTER_NAMES, configure_gl_surface, make_canvas
 from .resources import resource_path
@@ -217,6 +219,7 @@ _SHORTCUTS_HTML = """
 </table>
 <h3>File</h3>
 <table cellspacing="4">
+<tr><td><b>%s</b></td><td>Print</td></tr>
 <tr><td><b>F2</b></td><td>Rename</td></tr>
 <tr><td><b>%s</b></td><td>Duplicate</td></tr>
 <tr><td><b>Delete</b> / <b>%s</b></td><td>Move to Trash (all files selected in the Files panel)</td></tr>
@@ -345,6 +348,9 @@ class MainWindow(QMainWindow):
                                 icon=SP.SP_DialogOpenButton, tip="Open an image file (Ctrl+O)")
         self.a_open_dir = self._act("Open &Folder…", self.open_folder_dialog, ["Ctrl+Shift+O"],
                                     icon=SP.SP_DirOpenIcon, tip="Open a folder of images")
+        self.a_print = self._act("&Print…", self.print_image, [QKeySequence.StandardKey.Print],
+                                 tip="Print the image being viewed (Ctrl+P)")
+        self.a_print.setIcon(QIcon.fromTheme(QIcon.ThemeIcon.DocumentPrint))   # text if there's none
         self.a_rename = self._act("&Rename…", self.rename_file, ["F2"])
         self.a_dup = self._act("D&uplicate", self.duplicate_file, ["Ctrl+D"])
         trash = "Recycle Bin" if sys.platform == "win32" else "Trash"
@@ -400,7 +406,11 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         m = mb.addMenu("&File")
-        for a in (self.a_open, self.a_open_dir, None, self.a_rename, self.a_dup, self.a_delete, None,
+        # One menu object per place: a native menu bar can't share a submenu.
+        self._open_with_menus = [OpenWithMenu(self.settings, self.selected_paths, self) for _ in range(2)]
+        file_open_with, panel_open_with = (w.menuAction() for w in self._open_with_menus)
+        for a in (self.a_open, self.a_open_dir, file_open_with, None, self.a_print, None,
+                  self.a_rename, self.a_dup, self.a_delete, None,
                   self.a_reveal, self.a_copy_path, None, self.a_quit):
             m.addSeparator() if a is None else m.addAction(a)
 
@@ -442,7 +452,8 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_keys)
         m.addAction(self.a_about)
 
-        self.browser.set_context_actions([self.a_rename, self.a_dup, self.a_delete, None,
+        self.browser.set_context_actions([panel_open_with, None,
+                                          self.a_rename, self.a_dup, self.a_delete, None,
                                           self.a_reveal, self.a_copy_path])
 
     def _build_toolbars(self):
@@ -454,6 +465,7 @@ class MainWindow(QMainWindow):
         self.addToolBar(tb)
         tb.addAction(self.a_open)
         tb.addAction(self.a_open_dir)
+        tb.addAction(self.a_print)
         tb.addSeparator()
         tb.addAction(self.a_prev)
         tb.addAction(self.a_next)
@@ -595,6 +607,21 @@ class MainWindow(QMainWindow):
             return
         self.go(self.files.index(current) if current else 0)
 
+    def changeEvent(self, ev):
+        super().changeEvent(ev)
+        if ev.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self._reload_if_changed()
+
+    def _reload_if_changed(self):
+        """Show edits another program (Open With) saved to the current file."""
+        path = self.current_path()
+        hit = self._cache.get(path) if path else None
+        try:
+            if hit and hit[0] != self._stamp(path):
+                self._rescan(select=path)
+        except OSError:
+            pass        # deleted: the folder watcher handles it
+
     def _on_browser_file(self, path: str):
         if path in self.files:
             self.go(self.files.index(path))
@@ -689,6 +716,12 @@ class MainWindow(QMainWindow):
     # ---- file actions ------------------------------------------------------
     def _forget(self, path: str):
         self._cache.pop(path, None)
+
+    def print_image(self):
+        if self.source is None:
+            return
+        self.pause()        # print the frame on screen
+        PrintImageDialog(self, self.settings, self.source, self.t_ms).exec()
 
     def rename_file(self):
         path = self.current_path()
@@ -937,7 +970,10 @@ class MainWindow(QMainWindow):
         n = len(self.files)
         for a in (self.a_rename, self.a_dup, self.a_reveal, self.a_copy_path):
             a.setEnabled(has)
+        self.a_print.setEnabled(self.source is not None)
         n_sel = len(self.selected_paths())
+        for w in self._open_with_menus:
+            w.menuAction().setEnabled(n_sel > 0)
         self.a_delete.setEnabled(n_sel > 0)
         self.a_delete.setText(self._delete_text.replace("Move to", "Move %d Files to" % n_sel)
                               if n_sel > 1 else self._delete_text)
@@ -974,6 +1010,7 @@ class MainWindow(QMainWindow):
     def show_shortcuts(self):
         mac = sys.platform == "darwin"
         full = "Ctrl+⌘+F" if mac else "F11"
+        print_key = "⌘P" if mac else "Ctrl+P"
         dup = "⌘D" if mac else "Ctrl+D"
         bksp = "⌘⌫" if mac else "Ctrl+Backspace"
         box = QMessageBox(self)
@@ -982,7 +1019,7 @@ class MainWindow(QMainWindow):
         files_key = "⌥⌘1" if mac else "Ctrl+Alt+1"
         props_key = "⌘I" if mac else "Ctrl+I"
         multi = "⌘" if mac else "Ctrl"
-        box.setText(_SHORTCUTS_HTML % (full, dup, bksp, files_key, props_key, multi))
+        box.setText(_SHORTCUTS_HTML % (full, print_key, dup, bksp, files_key, props_key, multi))
         box.exec()
 
 
