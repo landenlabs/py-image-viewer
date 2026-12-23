@@ -51,7 +51,8 @@ plutil -replace NSHighResolutionCapable -bool true "$PLIST"
 plutil -replace CFBundleDocumentTypes -json '[
   {"CFBundleTypeName": "Image", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
    "LSItemContentTypes": ["public.jpeg", "public.png", "com.compuserve.gif", "org.webmproject.webp",
-                          "com.microsoft.bmp", "public.svg-image"]},
+                          "com.microsoft.bmp", "com.microsoft.ico", "com.apple.icns",
+                          "public.svg-image"]},
   {"CFBundleTypeName": "Android Vector Drawable", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
    "CFBundleTypeExtensions": ["xml", "vd", "avd", "svgz"]}
 ]' "$PLIST"

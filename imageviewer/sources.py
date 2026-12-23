@@ -11,6 +11,7 @@ that draws the image at time ``t_ms`` into ``target`` (a QRectF in the
 painter's coordinates).
 
   RasterSource  jpg / png / bmp / gif / webp   - all frames decoded up front
+                ico / icns                     - largest of the embedded images
   SvgSource     svg / svgz                     - QSvgRenderer (SMIL animateTransform,
                                                   animateColor, animateMotion)
   VectorSource  Android <vector> / <animated-vector> (.vd .avd .xml)
@@ -24,7 +25,7 @@ import os
 from PyQt6.QtCore import QRectF, QSizeF, Qt
 from PyQt6.QtGui import QImage, QImageReader, QPainter, QTransform
 
-RASTER_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+RASTER_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".ico", ".icns"}
 SVG_EXTS = {".svg", ".svgz"}
 VECTOR_EXTS = {".vd", ".avd", ".xml"}
 SUPPORTED_EXTS = RASTER_EXTS | SVG_EXTS | VECTOR_EXTS
@@ -148,8 +149,34 @@ class ImageSource:
 
 
 # ----------------------------------------------------------------------
-# Raster: jpg / png / gif / webp
+# Raster: jpg / png / gif / webp / ico / icns
 # ----------------------------------------------------------------------
+
+
+def is_icon(reader: QImageReader) -> bool:
+    """True for icon containers: one picture stored at several sizes."""
+    return bytes(reader.format()) in (b"ico", b"icns")
+
+
+def read_icon(reader: QImageReader) -> tuple[QImage, list[tuple[int, int]]]:
+    """The largest image in an icon file (null if none decode) and all its sizes.
+
+    Qt's default is the first image, which in an .ico is usually the smallest.
+    """
+    best, best_key, sizes = QImage(), (0, 0), set()
+    for i in range(max(1, reader.imageCount())):
+        if i and not reader.jumpToImage(i):
+            continue
+        img = reader.read()
+        if img.isNull():
+            continue
+        sizes.add((img.width(), img.height()))
+        # Old .ico files repeat a size at several color depths: prefer the deepest.
+        depth = img.text("_q_icoOrigDepth")
+        key = (img.width() * img.height(), int(depth) if depth.isdigit() else 0)
+        if key > best_key:
+            best, best_key = img, key
+    return best, sorted(sizes)
 
 
 class RasterSource(ImageSource):
@@ -161,8 +188,14 @@ class RasterSource(ImageSource):
         self.kind = fmt
         self.frames: list[QImage] = []
         self.starts: list[float] = []    # start time of each frame (ms)
+        self.icon_sizes: list[tuple[int, int]] = []    # sizes stored in an ico / icns
         t, total = 0.0, 0
-        while True:
+        if is_icon(reader):
+            img, self.icon_sizes = read_icon(reader)
+            if not img.isNull():
+                self.frames.append(img)
+                self.starts.append(0.0)
+        while not self.icon_sizes:
             img = reader.read()
             if img.isNull():
                 break
@@ -182,6 +215,12 @@ class RasterSource(ImageSource):
         self.size = QSizeF(self.frames[0].size())
         self.frame_count = len(self.frames)
         self.duration_ms = t if self.frame_count > 1 else 0.0
+
+    def describe(self) -> str:
+        s = super().describe()
+        if len(self.icon_sizes) > 1:
+            s += "  (largest of %d sizes)" % len(self.icon_sizes)
+        return s
 
     def frame_at(self, t_ms: float) -> int:
         if self.frame_count == 1:

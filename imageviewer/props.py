@@ -492,11 +492,14 @@ class PropertiesPanel(QWidget):
                 dx, dy = dpm_x * 0.0254, dpm_y * 0.0254
                 rows.append(("Resolution", ("%.0f dpi" % dx) if round(dx) == round(dy)
                              else "%.0f × %.0f dpi" % (dx, dy)))
-            reader = QImageReader(path)
-            native = reader.size()
-            if native.isValid() and (native.width(), native.height()) != (int(w), int(h)):
+            if src.icon_sizes:
+                rows.append(("Icon sizes", ", ".join("%d×%d" % s for s in src.icon_sizes)))
+            native = QImageReader(path).size()
+            if not src.icon_sizes and native.isValid() and (native.width(), native.height()) != (int(w), int(h)):
                 rows.append(("Stored as", "%d × %d px (EXIF rotated)" % (native.width(), native.height())))
             for k in img.textKeys():
+                if k.startswith("_q_"):         # Qt-internal, e.g. _q_icoOrigDepth
+                    continue
                 v = img.text(k).strip()
                 if v:
                     meta.append((k, v if len(v) <= 300 else v[:300] + "…"))

@@ -145,7 +145,7 @@ class AboutDialog(QDialog):
         root.addLayout(header)
 
         desc = QLabel(
-            "%s  —  Viewer for JPEG, PNG, GIF and WebP (with animation), SVG, and "
+            "%s  —  Viewer for JPEG, PNG, GIF and WebP (with animation), ICO, ICNS, SVG, and "
             "Android VectorDrawable / AnimatedVectorDrawable files." % VERSION)
         desc.setWordWrap(True)
         root.addWidget(desc)
