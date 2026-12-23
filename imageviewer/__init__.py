@@ -6,4 +6,4 @@
 """imageviewer - Qt image viewer for raster (jpg/png/gif/webp), SVG and
 Android VectorDrawable / AnimatedVectorDrawable files."""
 
-__version__ = "6.12.16"
+__version__ = "6.12.20"
